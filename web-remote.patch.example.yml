@@ -1,0 +1,35 @@
+# dsh web 远程访问叠加层模板
+#
+# 用法：复制为 $DSH_HOME/web-remote.patch.yml，然后：
+#   dsh web --patch "$DSH_HOME\web-remote.patch.yml" --port 3080 \
+#       --trusted-host <本机TailscaleIP> --trusted-host <本机MagicDNS域名>
+# （start-dsh-web.ps1 的 -InstallAuth 会自动生成此文件）
+
+# 1) webserver 行整体替换为 0.0.0.0：0.1.0-rc.6 的 webserver schema 只接受
+#    127.0.0.1 | 0.0.0.0，CLI 又明确拒绝 --host 0.0.0.0；此处以配置层覆盖为
+#    0.0.0.0，配合 dsh-web-auth 密码墙（下面第 2 条）与防火墙限定 Tailscale
+#    网段使用。桌面版/普通 dsh web 实例不加载本文件，不受影响。
+#    patch 语义是"整体替换目标行 config"，所以 port 必须一并重写。
+- id: webserver
+  config:
+    host: '0.0.0.0'
+    port: !!js ctx.webStartup.port ?? 3080
+
+# 2) 挂载 dsh-web-auth（henlii/dsh-plugins）：非回环 /api 与 WebSocket 需密码
+#    登录（HttpOnly cookie），认证后设置/凭据等特权页在内网可用；回环免密。
+#    密码取环境变量 DSH_WEB_AUTH_PASSWORD（由启动脚本注入子进程）。
+#    tokenFile 默认是 Linux 路径，Windows 上必须显式指定，登录才能跨重启保持。
+- insert:
+    - id: web-auth
+      name: 'dsh-web-auth'
+      config:
+        password: !!js process.env.DSH_WEB_AUTH_PASSWORD
+        tokenTtlHours: 12
+        tokenFile: !!js process.env.DSH_WEB_AUTH_TOKEN_FILE
+
+# 3) 可选：若你的 profile 装有 dsh-balance 之类"桌面配套"客户端插件，手机端报
+#    Failed to load plugins ... slot "conversation.composer.dock" is not declared
+#    （一次性 effect 注册槽位与 conversation 模块声明的时序竞态，慢设备触发），
+#    在此按行 id 禁用即可（只影响远程实例）：
+# - id: balance
+#   disabled: true

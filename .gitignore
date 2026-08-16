@@ -1,0 +1,12 @@
+# 第三方克隆与本地实验产物，不入库
+vendor/
+tmp/
+
+# 运行时产物
+logs/
+*.pid.json
+*.bak-*
+
+# 编辑器/系统
+.DS_Store
+Thumbs.db
